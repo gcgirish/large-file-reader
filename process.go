@@ -15,6 +15,7 @@ func process(fn string, nw int, cs int) int64 {
 	if err != nil {
 		log.Fatal("error readining file ", err)
 	}
+	defer fileReader.Close()
 	scanner := bufio.NewScanner(fileReader)
 
 	chunkChan := make(chan *chunk, nw)
@@ -23,16 +24,14 @@ func process(fn string, nw int, cs int) int64 {
 	for i := range nw {
 		wg.Add(1)
 		go func(i int) {
-			ch, ok := <-chunkChan
-			if !ok {
-				wg.Done()
-				return
+			defer wg.Done()
+			for ch := range chunkChan {
+				totalPayloadSize.Add(int64(len(ch.payloads)))
+				for _, pl := range ch.payloads {
+					releasePayload(pl)
+				}
+				releaseChunk(ch)
 			}
-			totalPayloadSize.Add(int64(len(ch.payloads)))
-			for _, pl := range ch.payloads {
-				releasePayload(pl)
-			}
-			releaseChunk(ch)
 		}(i)
 	}
 
@@ -59,7 +58,7 @@ func process(fn string, nw int, cs int) int64 {
 	wg.Wait()
 
 	if scanner.Err() != nil {
-		log.Fatal("error reading scanner ", err)
+		log.Fatal("error reading scanner ", scanner.Err())
 	}
 	return totalPayloadSize.Load()
 }
