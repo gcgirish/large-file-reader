@@ -27,9 +27,6 @@ func process(fn string, nw int, cs int) int64 {
 			defer wg.Done()
 			for ch := range chunkChan {
 				totalPayloadSize.Add(int64(len(ch.payloads)))
-				for _, pl := range ch.payloads {
-					releasePayload(pl)
-				}
 				releaseChunk(ch)
 			}
 		}(i)
@@ -40,10 +37,8 @@ func process(fn string, nw int, cs int) int64 {
 		for {
 			ch := getChunk()
 			for len(ch.payloads) < cs && scanner.Scan() {
-				pl := getPayload()
-				pl.data = pl.data[:0]
-				pl.data = append(pl.data[:0], scanner.Bytes()...)
-				ch.payloads = append(ch.payloads, pl)
+				pl := ch.nextPayload()
+				pl.data = append(pl.data, scanner.Bytes()...)
 			}
 
 			if len(ch.payloads) > 0 {
