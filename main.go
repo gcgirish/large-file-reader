@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"log"
 )
 
 func main() {
@@ -14,5 +15,5 @@ func main() {
 
 	fmt.Printf("input args: file name -> %v, numer of workers -> %v, chunk size -> %v\n", *fileName, *numOfWorker, *chunkSize)
 
-	process(*fileName, *numOfWorker, *chunkSize)
+	log.Printf("read total payload: %v", process(*fileName, *numOfWorker, *chunkSize))
 }

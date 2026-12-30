@@ -1,6 +1,6 @@
 #!/bin/bash
 
-DEFAULT_ROWS=1000000
+DEFAULT_ROWS=100
 NUM_ROWS=${1:-$DEFAULT_ROWS}
 FILENAME="dummy_${NUM_ROWS}_rows.csv"
 

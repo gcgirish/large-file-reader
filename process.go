@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"log"
 	"os"
+	"sync"
 	"sync/atomic"
 )
 
@@ -16,54 +17,49 @@ func process(fn string, nw int, cs int) int64 {
 	}
 	scanner := bufio.NewScanner(fileReader)
 
-	chunkChannels := make([]chan chunk, nw)
-	for i := range nw {
-		chunkChannels[i] = make(chan chunk)
-	}
-	defer func() {
-		for _, ch := range chunkChannels {
-			close(ch)
-		}
-	}()
+	chunkChan := make(chan *chunk, nw)
 
-	// reader
-
+	var wg sync.WaitGroup
 	for i := range nw {
+		wg.Add(1)
 		go func(i int) {
-			for {
-				chunk, ok := <-chunkChannels[i]
-				if !ok {
-					log.Printf("channel closed for index: %v", i)
-					break
-				}
-				if len(chunk.payloads) > 0 {
-					totalPayloadSize.Add(int64(len(chunk.payloads)))
-				}
-				for _, p := range chunk.payloads {
-					releasePayload(p)
-				}
-				releaseChunk(&chunk)
+			ch, ok := <-chunkChan
+			if !ok {
+				wg.Done()
+				return
 			}
+			totalPayloadSize.Add(int64(len(ch.payloads)))
+			for _, pl := range ch.payloads {
+				releasePayload(pl)
+			}
+			releaseChunk(ch)
 		}(i)
 	}
 
-	// sender
-	chanCnt := 0
-	for scanner.Scan() {
-		chunk := getChunk()
-		for len(chunk.payloads) < cs {
-			payload := getPayload()
-			payload.data = append(payload.data, scanner.Bytes()...)
+	go func() {
+		defer close(chunkChan)
+		for {
+			ch := getChunk()
+			for len(ch.payloads) < cs && scanner.Scan() {
+				pl := getPayload()
+				pl.data = pl.data[:0]
+				pl.data = append(pl.data[:0], scanner.Bytes()...)
+				ch.payloads = append(ch.payloads, pl)
+			}
+
+			if len(ch.payloads) > 0 {
+				chunkChan <- ch
+			} else {
+				releaseChunk(ch)
+				break
+			}
 		}
-		chunkChannels[chanCnt] <- *chunk
-		chanCnt++
-		if chanCnt == nw {
-			chanCnt = 0
-		}
-	}
+	}()
+
+	wg.Wait()
+
 	if scanner.Err() != nil {
 		log.Fatal("error reading scanner ", err)
 	}
-
 	return totalPayloadSize.Load()
 }
