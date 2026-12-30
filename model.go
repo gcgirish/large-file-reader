@@ -12,7 +12,7 @@ type chunk struct {
 
 var payloadPool = sync.Pool{
 	New: func() interface{} {
-		return new(&payload{})
+		return &payload{}
 	},
 }
 

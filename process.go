@@ -17,6 +17,9 @@ func process(fn string, nw int, cs int) int64 {
 	scanner := bufio.NewScanner(fileReader)
 
 	chunkChannels := make([]chan chunk, nw)
+	for i := range nw {
+		chunkChannels[i] = make(chan chunk)
+	}
 	defer func() {
 		for _, ch := range chunkChannels {
 			close(ch)
